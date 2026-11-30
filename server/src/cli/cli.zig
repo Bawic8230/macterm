@@ -860,7 +860,7 @@ fn serverError(ctx: Context, e: m.ErrorInfo, session: ?[]const u8) error{ OutOfM
         try writeNoSession(ctx, name);
         return 1;
     };
-    try output.writeError(ctx.err, e.message, null);
+    try output.writeError(ctx.err, e.message, e.hint);
     return 1;
 }
 
@@ -916,9 +916,9 @@ fn writeDump(ctx: Context, d: Dump, json: bool) error{ OutOfMemory, WriteFailed 
 // ── pane inspect ────────────────────────────────────────────────────────────
 
 /// What `pane inspect` prints, with the JSON keys of v1. The cell and
-/// surface sizes, the content scale and read-only are the GUI's: null until
-/// the server asks the GUI (design 011 §1). `id` is the pane's, from the
-/// model: null for a session that no pane shows.
+/// surface sizes, the content scale and read-only are the app's: null when
+/// no app answers. `id` is the pane's, from the model: null for a session
+/// that no pane shows.
 pub const Inspect = struct {
     id: ?[]const u8 = null,
     session: []const u8,
@@ -949,17 +949,17 @@ fn paneInspect(ctx: Context, parsed: command.Parsed) error{ OutOfMemory, WriteFa
     defer conn.close();
     const target = (try resolveTarget(ctx, &conn, parsed)) orelse return 1;
     const id = target.session;
-    const t = switch (conn.request(m.SessionInspect, .{ .id = id }) catch |err| return requestFailed(ctx, conn, err)) {
-        .ok => |r| r.terminal,
+    const r = switch (conn.request(m.SessionInspect, .{ .id = id }) catch |err| return requestFailed(ctx, conn, err)) {
+        .ok => |r| r,
         .err => |e| return serverError(ctx, e, id),
     };
-    var inspect = try inspectOf(ctx.arena, id, t);
-    if (target.row) |r| inspect.id = r.id;
+    var inspect = try inspectOf(ctx.arena, id, r.terminal, r.surface);
+    if (target.row) |row| inspect.id = row.id;
     try writeInspect(ctx, inspect, parsed.flag("--json"));
     return 0;
 }
 
-pub fn inspectOf(arena: std.mem.Allocator, session: []const u8, t: m.TerminalState) error{OutOfMemory}!Inspect {
+pub fn inspectOf(arena: std.mem.Allocator, session: []const u8, t: m.TerminalState, surface: ?m.SurfaceState) error{OutOfMemory}!Inspect {
     var argv: ?[]const []const u8 = null;
     if (t.foreground_argv) |words| {
         const list = try arena.alloc([]const u8, words.len);
@@ -978,6 +978,12 @@ pub fn inspectOf(arena: std.mem.Allocator, session: []const u8, t: m.TerminalSta
         .foregroundArgv = argv,
         .processExited = t.exited,
         .needsConfirmQuit = if (t.exited) false else t.busy,
+        .cellWidthPx = if (surface) |v| if (v.cell_width_px) |x| x else null else null,
+        .cellHeightPx = if (surface) |v| if (v.cell_height_px) |x| x else null else null,
+        .widthPx = if (surface) |v| if (v.width_px) |x| x else null else null,
+        .heightPx = if (surface) |v| if (v.height_px) |x| x else null else null,
+        .contentScale = if (surface) |v| v.content_scale else null,
+        .readOnly = if (surface) |v| v.read_only else null,
     };
 }
 
@@ -2267,6 +2273,29 @@ test "pane inspect prints the session's state and - for the GUI's fields" {
     try testing.expectEqualStrings("macterm-x", (try decodedArgs(a, m.SessionInspect, r)).id);
     const j = try runStub(a, stub, &.{ "pane", "inspect", "--json", "--tab", "1" }, &.{});
     try testing.expect(std.mem.indexOf(u8, j.out, "\"id\" : \"A1\",") != null);
+}
+
+test "pane inspect prints the app's view of the pane, and pane run prints a read-only refusal with its hint" {
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena_state.deinit();
+    const a = arena_state.allocator();
+    const state: m.TerminalState = .{ .cols = 120, .rows = 40, .scrollback_total = 500, .scrollback_offset = 460, .scrollback_len = 40, .alt_screen = false };
+    const view: m.SurfaceState = .{ .read_only = true, .cell_width_px = 16, .cell_height_px = 34, .width_px = 1920, .height_px = 1360, .content_scale = 2.0, .option_as_alt = .true };
+    const stub = try withState(a, try okStub(a, m.SessionInspect, .{ .terminal = state, .surface = view }), try testModel(a), &.{});
+    const r = try runStub(a, stub, &.{ "pane", "inspect", "--session", "macterm-x" }, &.{});
+    try testing.expectEqual(0, r.exit);
+    try testing.expect(std.mem.indexOf(u8, r.out, "cell px             16\u{d7}34\nsurface px          1920\u{d7}1360\n") != null);
+    try testing.expect(std.mem.indexOf(u8, r.out, "content scale       2.0\n") != null);
+    try testing.expect(std.mem.endsWith(u8, r.out, "read-only           true\n"));
+    const j = try runStub(a, stub, &.{ "pane", "inspect", "--json", "--session", "macterm-x" }, &.{});
+    try testing.expect(std.mem.indexOf(u8, j.out, "\"cellWidthPx\" : 16,") != null);
+    try testing.expect(std.mem.indexOf(u8, j.out, "\"contentScale\" : 2,") != null or std.mem.indexOf(u8, j.out, "\"contentScale\" : 2.0,") != null);
+    try testing.expect(std.mem.indexOf(u8, j.out, "\"readOnly\" : true") != null);
+
+    const refused: Stub = .{ .listen_fd = -1, .build = build_options.version, .reply = .err, .err_code = "read_only", .err_hint = "run Read-Only Mode" };
+    const typed = try runStub(a, try withState(a, refused, try testModel(a), &.{}), &.{ "pane", "run", "--session", "macterm-x", "--", "ls" }, &.{});
+    try testing.expectEqual(1, typed.exit);
+    try testing.expectEqualStrings("macterm: the stand-in refused\n  hint: run Read-Only Mode\n", typed.err);
 }
 
 test "session list prints running sessions and the panes that show them" {
