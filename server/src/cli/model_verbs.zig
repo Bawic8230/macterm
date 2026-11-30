@@ -447,7 +447,7 @@ fn resolveTab(ctx: Context, data: *const model.ModelData, project: ?[]const u8, 
             return null;
         },
     };
-    return switch (try panes.resolveTab(ctx.arena, p, tab)) {
+    return switch (try panes.resolveTab(ctx.arena, p, tab, &.{})) {
         .found => |t| .{ .project = p, .tab = t.tab, .index = t.index },
         .failed => |f| {
             _ = try refuse(ctx, f);
@@ -623,7 +623,7 @@ fn paneList(ctx: Context, parsed: command.Parsed) Error!u8 {
     };
     var rows: std.ArrayList(cli.PaneRow) = .empty;
     var only: ?*const model.Tab = null;
-    if (parsed.value("--tab")) |sel| only = switch (try panes.resolveTab(a, p, sel)) {
+    if (parsed.value("--tab")) |sel| only = switch (try panes.resolveTab(a, p, sel, &.{})) {
         .found => |t| t.tab,
         .failed => |f| return refuse(ctx, f),
     };
@@ -631,7 +631,7 @@ fn paneList(ctx: Context, parsed: command.Parsed) Error!u8 {
         if (only) |o| if (o != t) continue;
         var list: std.ArrayList(*const model.Pane) = .empty;
         try tree.collectPanes(a, &t.root, &list);
-        for (list.items, 1..) |pane, pi| try rows.append(a, try cli.rowOf(a, .{ .project = p, .tab = t, .tab_index = ti, .pane = pane, .pane_index = pi }));
+        for (list.items, 1..) |pane, pi| try rows.append(a, try cli.rowOf(a, .{ .project = p, .tab = t, .tab_index = ti, .pane = pane, .pane_index = pi }, null));
     }
     try cli.writePanes(ctx, rows.items, parsed.flag("--json"));
     return 0;
@@ -655,7 +655,7 @@ fn writePaneAfter(ctx: Context, parsed: command.Parsed, conn: *client.Connection
         .exit => |code| return code,
     };
     const f = (try panes.findPane(ctx.arena, &after.model.?, id)) orelse return writeNothing(ctx, parsed);
-    try cli.writePanes(ctx, &.{try cli.rowOf(ctx.arena, f)}, parsed.flag("--json"));
+    try cli.writePanes(ctx, &.{try cli.rowOf(ctx.arena, f, null)}, parsed.flag("--json"));
     return 0;
 }
 

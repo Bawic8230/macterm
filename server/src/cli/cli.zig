@@ -643,16 +643,17 @@ fn nonEmpty(value: ?[]const u8) ?[]const u8 {
 }
 
 /// The pane that a pane verb acts on: its session, and its row when the
-/// model has the pane. Each string is a copy: the model of the reply is gone
-/// after the next request.
+/// model has the pane.
 const Target = struct { session: []const u8, row: ?PaneRow = null };
 
 /// The pane that the selectors name, from the model, or null after the
 /// error is printed (exit 1). A session that no pane of the model shows is
 /// still a target when only `--session` names it: the session verbs act on
-/// any session.
-fn resolveTarget(ctx: Context, conn: *client.Connection, parsed: command.Parsed) error{ OutOfMemory, WriteFailed }!?Target {
-    const s = selectorsOf(ctx.env, parsed);
+/// any session. `row`: the verb prints the pane's row, so the CLI asks the
+/// app for its fields. It also asks when `--tab` can be a title that only
+/// the app has.
+fn resolveTarget(ctx: Context, conn: *client.Connection, parsed: command.Parsed, row: bool) error{ OutOfMemory, WriteFailed }!?Target {
+    var s = selectorsOf(ctx.env, parsed);
     const state = switch (conn.request(m.StateSubscribe, .{ .status_read = false }) catch |err| {
         _ = try requestFailed(ctx, conn.*, err);
         return null;
@@ -665,16 +666,30 @@ fn resolveTarget(ctx: Context, conn: *client.Connection, parsed: command.Parsed)
     };
     const only_session = nonEmpty(s.session) != null and nonEmpty(s.project) == null and nonEmpty(s.tab) == null and nonEmpty(s.pane) == null;
     const data = state.model orelse {
-        if (only_session) return .{ .session = try ctx.arena.dupe(u8, s.session.?) };
+        if (only_session) return .{ .session = s.session.? };
         try output.writeError(ctx.err, "this server has no model: name the pane with --session <name>", "run `macterm session list` to see live sessions");
         return null;
     };
     if (only_session) {
-        const found = try panes.findSession(ctx.arena, &data, s.session.?);
-        return .{ .session = try ctx.arena.dupe(u8, s.session.?), .row = if (found) |f| try rowOf(ctx.arena, f) else null };
+        const found = (try panes.findSession(ctx.arena, &data, s.session.?)) orelse return .{ .session = s.session.? };
+        const view = if (row) switch (try appView(ctx, conn, found.project.id.text)) {
+            .view => |v| v,
+            .none => null,
+            .failed => return null,
+        } else null;
+        return .{ .session = s.session.?, .row = try rowOf(ctx.arena, found, view) };
     }
+    var view: ?m.ProjectView.Result = null;
+    if (row or panes.needsTabTitles(s)) if (try panes.projectOf(ctx.arena, &data, s)) |project| {
+        switch (try appView(ctx, conn, project.id.text)) {
+            .view => |v| view = v,
+            .none => {},
+            .failed => return null,
+        }
+    };
+    if (view) |v| s.tab_titles = v.tabs;
     switch (try panes.resolve(ctx.arena, &data, s)) {
-        .found => |f| return .{ .session = try ctx.arena.dupe(u8, f.pane.session), .row = try rowOf(ctx.arena, f) },
+        .found => |f| return .{ .session = f.pane.session, .row = try rowOf(ctx.arena, f, view) },
         .failed => |f| {
             try output.writeError(ctx.err, f.message, f.action);
             return null;
@@ -682,10 +697,37 @@ fn resolveTarget(ctx: Context, conn: *client.Connection, parsed: command.Parsed)
     }
 }
 
-/// One pane, with the JSON keys of v1 (`ControlPaneInfo`). The server does
-/// not have the pane's title, process and run state: the GUI reads them,
-/// and a row from the model has none. A row of v1 (the golden lines) has
-/// them.
+/// What the app shows of the tabs and panes of a project (`project.view`).
+const AppView = union(enum) {
+    view: m.ProjectView.Result,
+    /// No app, an app of an older build, or an app that does not have the
+    /// project yet: the row has no title, process, state, mirror or leader,
+    /// and `--tab` matches only the name that the user gave.
+    none,
+    /// Any other error, printed: the verb stops, so that a slow app never
+    /// gives a wrong "no tab matches".
+    failed,
+};
+
+fn appView(ctx: Context, conn: *client.Connection, project: []const u8) error{ OutOfMemory, WriteFailed }!AppView {
+    const reply = conn.request(m.ProjectView, .{ .project = project }) catch |err| {
+        _ = try requestFailed(ctx, conn.*, err);
+        return .failed;
+    };
+    return switch (reply) {
+        .ok => |r| .{ .view = r },
+        .err => |e| {
+            for ([_][]const u8{ "no_app", "unknown_method", "not_found" }) |quiet|
+                if (std.mem.eql(u8, e.code, quiet)) return .none;
+            try output.writeError(ctx.err, e.message, e.hint);
+            return .failed;
+        },
+    };
+}
+
+/// One pane, with the JSON keys of v1 (`ControlPaneInfo`). The title, the
+/// process, the run state, mirror and leader are the app's: null when no
+/// app answers.
 pub const PaneRow = struct {
     index: usize,
     id: []const u8,
@@ -697,12 +739,22 @@ pub const PaneRow = struct {
     cwd: ?[]const u8 = null,
     focused: bool,
     state: ?[]const u8 = null,
+    mirror: ?bool = null,
+    leader: ?bool = null,
 };
 
-pub fn rowOf(a: std.mem.Allocator, f: panes.Found) error{OutOfMemory}!PaneRow {
+pub fn rowOf(a: std.mem.Allocator, f: panes.Found, view: ?m.ProjectView.Result) error{OutOfMemory}!PaneRow {
     // v1 gave the live folder, else the folder of the project.
     const cwd = f.pane.cwd orelse if (f.pane.origin_path.len > 0) f.pane.origin_path else null;
+    const shown: ?m.PaneView = if (view) |v| for (v.panes) |p| {
+        if (std.ascii.eqlIgnoreCase(p.id, f.pane.id.text)) break p;
+    } else null else null;
     return .{
+        .title = if (shown) |p| p.title else null,
+        .process = if (shown) |p| p.process else null,
+        .state = if (shown) |p| @tagName(p.state) else null,
+        .mirror = if (shown) |p| p.mirror else null,
+        .leader = if (shown) |p| p.leader else null,
         .index = f.pane_index,
         .id = try a.dupe(u8, f.pane.id.text),
         .session = try a.dupe(u8, f.pane.session),
@@ -841,7 +893,7 @@ fn paneVerb(ctx: Context, parsed: command.Parsed, comptime M: type, args: M.Args
         .exit => |code| return code,
     };
     defer conn.close();
-    const target = (try resolveTarget(ctx, &conn, parsed)) orelse return 1;
+    const target = (try resolveTarget(ctx, &conn, parsed, true)) orelse return 1;
     var sent = args;
     sent.id = target.session;
     switch (conn.request(M, sent) catch |err| return requestFailed(ctx, conn, err)) {
@@ -906,7 +958,7 @@ fn paneDump(ctx: Context, parsed: command.Parsed) error{ OutOfMemory, WriteFaile
         .exit => |code| return code,
     };
     defer conn.close();
-    const target = (try resolveTarget(ctx, &conn, parsed)) orelse return 1;
+    const target = (try resolveTarget(ctx, &conn, parsed, false)) orelse return 1;
     const id = target.session;
     const scrollback = parsed.flag("--scrollback");
     const result = switch (conn.request(m.SessionHistory, .{ .id = id, .scrollback = scrollback }) catch |err| return requestFailed(ctx, conn, err)) {
@@ -966,7 +1018,7 @@ fn paneInspect(ctx: Context, parsed: command.Parsed) error{ OutOfMemory, WriteFa
         .exit => |code| return code,
     };
     defer conn.close();
-    const target = (try resolveTarget(ctx, &conn, parsed)) orelse return 1;
+    const target = (try resolveTarget(ctx, &conn, parsed, false)) orelse return 1;
     const id = target.session;
     const r = switch (conn.request(m.SessionInspect, .{ .id = id }) catch |err| return requestFailed(ctx, conn, err)) {
         .ok => |r| r,
@@ -1980,6 +2032,11 @@ const Stub = struct {
     /// The encoded result of `state.subscribe`. Null: `state.subscribe` is
     /// answered as any request.
     state: ?[]const u8 = null,
+    /// The encoded result of `project.view`, and the project that the CLI
+    /// asked for. Null: `view_err`, `no_app` by default, as with no app.
+    view: ?[]const u8 = null,
+    view_err: []const u8 = "no_app",
+    view_project: []const u8 = "",
 
     fn serve(s: *Stub) void {
         const a = s.arena.allocator();
@@ -2003,6 +2060,15 @@ const Stub = struct {
                 sendMessage(a, fd, struct { re: u64, ok: msgpack.Raw }{ .re = req.id, .ok = .{ .bytes = state } });
                 continue;
             };
+            if (std.mem.eql(u8, req.m, m.ProjectView.name)) {
+                if (req.a) |args| if (msgpack.decodeSlice(m.ProjectView.Args, a, args.bytes)) |v| {
+                    s.view_project = v.project;
+                } else |_| {};
+                if (s.view) |view| {
+                    sendMessage(a, fd, struct { re: u64, ok: msgpack.Raw }{ .re = req.id, .ok = .{ .bytes = view } });
+                } else sendMessage(a, fd, struct { re: u64, err: m.ErrorInfo }{ .re = req.id, .err = .{ .code = s.view_err, .message = "the stand-in app refused" } });
+                continue;
+            }
             s.method = req.m;
             if (req.a) |args| s.args = args.bytes;
             switch (s.reply) {
@@ -2064,7 +2130,7 @@ const Stub = struct {
     }
 };
 
-const StubRun = struct { exit: u8, out: []const u8, err: []const u8, method: []const u8, args: []const u8, path: []const u8 };
+const StubRun = struct { exit: u8, out: []const u8, err: []const u8, method: []const u8, args: []const u8, path: []const u8, view_project: []const u8 = "" };
 
 fn runAgainstStub(arena: std.mem.Allocator, build: []const u8, reply: @FieldType(Stub, "reply"), json: bool) !StubRun {
     const words: []const []const u8 = if (json) &.{ "status", "--json" } else &.{"status"};
@@ -2110,7 +2176,7 @@ fn runStubWith(arena: std.mem.Allocator, init: Stub, words: []const []const u8, 
     } else words.len;
     const exit = try run(ctx, try std.mem.concat(arena, []const u8, &.{ words[0..at], &.{ "--socket", path }, words[at..] }));
     thread.join();
-    return .{ .exit = exit, .out = out.written(), .err = err.written(), .method = try arena.dupe(u8, stub.method), .args = try arena.dupe(u8, stub.args), .path = path };
+    return .{ .exit = exit, .out = out.written(), .err = err.written(), .method = try arena.dupe(u8, stub.method), .args = try arena.dupe(u8, stub.args), .path = path, .view_project = try arena.dupe(u8, stub.view_project) };
 }
 
 test "status reads the state and prints the server's build, the pid of its socket and the active project" {
@@ -2252,6 +2318,63 @@ test "pane run sends session.send to --session, or to MACTERM_SESSION, and print
         \\}
         \\
     , j.out);
+}
+
+test "with an app, pane run prints the app's fields of the row, and --tab matches the title that a program set" {
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena_state.deinit();
+    const a = arena_state.allocator();
+    const view: m.ProjectView.Result = .{
+        .tabs = &.{ .{ .id = "T1", .title = "vim a.txt" }, .{ .id = "T2", .title = "cargo" } },
+        .panes = &.{
+            .{ .id = "A1", .title = "vim a.txt", .process = "vim", .state = .running, .mirror = false, .leader = true },
+            .{ .id = "B1", .title = "cargo", .process = "cargo", .state = .done, .mirror = true, .leader = false },
+        },
+    };
+    var stub = try withState(a, try okStub(a, m.SessionSend, .{}), try testModel(a), &.{});
+    stub.view = try msgpack.encodeAlloc(a, view);
+
+    const r = try runStub(a, stub, &.{ "pane", "run", "--session", "macterm-x", "ls" }, &.{});
+    try testing.expectEqual(0, r.exit);
+    try testing.expectEqualStrings("tab:1  pane:1  *  macterm-x  vim  /tmp/api  running\n", r.out);
+    try testing.expectEqualStrings("P1", r.view_project);
+    var key_stub = try withState(a, try okStub(a, m.SessionKey, .{}), try testModel(a), &.{});
+    key_stub.view = stub.view;
+    const key = try runStub(a, key_stub, &.{ "pane", "key", "ctrl+c", "--tab", "2" }, &.{});
+    try testing.expectEqualStrings("tab:2  pane:1     macterm-y  cargo  /tmp/b  done\n", key.out);
+
+    // The app does not show a pane of the model yet: the row has dashes.
+    var short = stub;
+    short.view = try msgpack.encodeAlloc(a, m.ProjectView.Result{ .tabs = view.tabs, .panes = view.panes[1..] });
+    const missing = try runStub(a, short, &.{ "pane", "run", "--session", "macterm-x", "ls" }, &.{});
+    try testing.expectEqualStrings("tab:1  pane:1  *  macterm-x  -  /tmp/api  -\n", missing.out);
+
+    // pane dump prints no row: it does not ask the app.
+    var dump_stub = try withState(a, try okStub(a, m.SessionHistory, .{ .text = .{ .bytes = "x" } }), try testModel(a), &.{});
+    dump_stub.view = stub.view;
+    const dumped = try runStub(a, dump_stub, &.{ "pane", "dump", "--session", "macterm-x" }, &.{});
+    try testing.expectEqualStrings("", dumped.view_project);
+
+    // An app that fails is not taken for no app: nothing is typed.
+    var slow = try withState(a, try okStub(a, m.SessionSend, .{}), try testModel(a), &.{});
+    slow.view_err = "timeout";
+    const late = try runStub(a, slow, &.{ "pane", "run", "--tab", "cargo", "ls" }, &.{});
+    try testing.expectEqual(1, late.exit);
+    try testing.expectEqualStrings("", late.method);
+    try testing.expectEqualStrings("macterm: the stand-in app refused\n", late.err);
+
+    // The title that the program of T2 set names the tab.
+    const titled = try runStub(a, stub, &.{ "pane", "run", "--tab", "cargo", "--json", "ls" }, &.{});
+    try testing.expectEqual(0, titled.exit);
+    try testing.expectEqualStrings("macterm-y", (try decodedArgs(a, m.SessionSend, titled)).id);
+    for ([_][]const u8{ "\"title\" : \"cargo\"", "\"process\" : \"cargo\"", "\"state\" : \"done\"", "\"mirror\" : true", "\"leader\" : false" }) |field|
+        try testing.expect(std.mem.indexOf(u8, titled.out, field) != null);
+
+    // With no app, the title that a program set names no tab.
+    const plain = try withState(a, try okStub(a, m.SessionSend, .{}), try testModel(a), &.{});
+    const untitled = try runStub(a, plain, &.{ "pane", "run", "--tab", "cargo", "ls" }, &.{});
+    try testing.expectEqual(1, untitled.exit);
+    try testing.expectEqualStrings("macterm: no tab matches \"cargo\"\n  hint: run `macterm tab list`\n", untitled.err);
 }
 
 test "pane run finds the pane by project, tab and pane, or the focused pane of the active tab" {
