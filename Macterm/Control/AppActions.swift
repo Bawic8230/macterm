@@ -196,16 +196,11 @@ final class AppActions {
     }
 
     #if DEBUG
-    /// The longest time that `pane pinch` waits for libghostty to get the
-    /// zoom: a send that waits for the frame of the send before it waits at
-    /// most `PaneZoomController.frameTimeout`.
-    static let pinchSendTimeout: Duration = .seconds(2)
-
     /// `pane pinch` (design/012 §4): the zoom of a pinch with no trackpad.
-    /// It settles at once and answers when libghostty has the zoom, so a
-    /// read after it sees the zoom. A Release build has no case for it and
-    /// answers `unknown_method`.
-    private func pinch(_ args: MactermProtocol.PanePinch.Args) async throws -> MactermProtocol.PictureZoom {
+    /// It settles at once, so libghostty has the zoom when it answers and a
+    /// read after it sees the zoom. The sharp frame can come later. A Release
+    /// build has no case for it and answers `unknown_method`.
+    private func pinch(_ args: MactermProtocol.PanePinch.Args) throws -> MactermProtocol.PictureZoom {
         let controller = try debugView(args.id).pictureZoom
         if args.reset {
             controller.reset()
@@ -216,12 +211,8 @@ final class AppActions {
             controller.pinch(by: CGFloat(factor) - 1, at: CGPoint(x: args.x, y: args.y))
             controller.settle()
         }
-        let deadline = ContinuousClock.now + Self.pinchSendTimeout
-        while !controller.isSent {
-            guard ContinuousClock.now < deadline else {
-                throw Failure(code: "refused", message: "The pane did not take the zoom.")
-            }
-            try await Task.sleep(for: .milliseconds(20))
+        guard controller.isSent else {
+            throw Failure(code: "refused", message: "The pane has no surface.")
         }
         let zoom = controller.zoom
         return .init(scale: Double(zoom.scale), offsetX: Double(zoom.offset.x), offsetY: Double(zoom.offset.y))
