@@ -558,6 +558,24 @@ struct CommandTargetTests {
         #expect(f.window.expandedRows.contains(c.id))
     }
 
+    /// A project with no folder holds no first tab (`AppState.projectAdded`),
+    /// so a tab that moves into it is its only tab.
+    @Test
+    func a_tab_that_moves_into_a_project_with_no_folder_is_its_only_tab() throws {
+        let f = try Fixture()
+        let group = try #require(f.store.create(name: "group", path: ""))
+        #expect(f.tabs(of: group).isEmpty)
+        let bTab = try #require(f.tabs(of: f.b).first)
+        let items: [SidebarItem] = [.tab(projectID: f.b.id, tabID: bTab)]
+        #expect(SidebarTree.moveDestinations(for: items, in: f.store).contains { $0.id == group.id })
+
+        #expect(f.state.moveNodes(items, to: group.id, store: f.store, in: f.window))
+        #expect(f.window.activeProjectID == group.id)
+        #expect(f.tabs(of: group) == [bTab], "the move adds no tab")
+        f.state.selectProject(group, in: f.window)
+        #expect(f.tabs(of: group) == [bTab], "a window that selects the project adds no tab")
+    }
+
     @Test
     func a_set_with_no_destination_hides_the_move() throws {
         let f = try Fixture()
