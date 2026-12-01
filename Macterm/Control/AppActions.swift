@@ -7,9 +7,10 @@ private let logger = Logger(subsystem: appBundleID, category: "AppActions")
 /// Decision): windows, desktop widgets, palettes, the tutorial and layout
 /// files. `pane.pinch`, `pane.capture` and `pane.hit` (design/012 §4),
 /// `pane.scroll`, `pane.explain`, `pane.quicklook`, `pane.password`,
-/// `pane.copy_mode`, `pane.read_only` and `project.memory` are Debug
-/// actions. The CLI sends each one to the server, and the server sends it
-/// to the connection that sent `app.serve` (`ModelConnection`).
+/// `pane.copy_mode`, `pane.read_only`, `pane.resize`, `project.memory`,
+/// `host.connect`, `host.server` and `host.disconnect` are Debug actions.
+/// The CLI sends each one to the server, and the server sends it to the
+/// connection that sent `app.serve` (`ModelConnection`).
 ///
 /// Each action runs the code of the v1 verb of the same name in
 /// `ControlHandler`, so the two ways in cannot disagree while `control.sock`
@@ -219,6 +220,30 @@ final class AppActions {
         case Proto.PaneQuickLook.name:
             let args = try decode(request, Proto.PaneQuickLook.self)
             return try reply(request, Proto.PaneQuickLook.self, quickLook(args))
+        case Proto.PaneResize.name:
+            let args = try decode(request, Proto.PaneResize.self)
+            var control = try paneArgs(session: args.id)
+            control.cols = Int(args.cols)
+            control.rows = Int(args.rows)
+            _ = try await perform("pane.resize", control)
+            return reply(request, Proto.PaneResize.self, .init())
+        case Proto.HostConnect.name:
+            let args = try decode(request, Proto.HostConnect.self)
+            let state = try await Self.required(perform("host.connect", Self.hostArgs(args.host)).host)
+            return reply(request, Proto.HostConnect.self, .init(host: .init(
+                host: state.host, controlPath: state.controlPath, usersOwn: state.usersOwn, logins: UInt32(clamping: state.logins)
+            )))
+        case Proto.HostServer.name:
+            let args = try decode(request, Proto.HostServer.self)
+            let state = try await Self.required(perform("host.server", Self.hostArgs(args.host)).hostServer)
+            return reply(request, Proto.HostServer.self, .init(server: .init(
+                host: state.host, build: state.build, level: state.level, installed: state.installed,
+                commands: UInt32(clamping: state.commands)
+            )))
+        case Proto.HostDisconnect.name:
+            let args = try decode(request, Proto.HostDisconnect.self)
+            _ = try await perform("host.disconnect", Self.hostArgs(args.host))
+            return reply(request, Proto.HostDisconnect.self, .init())
         #endif
         default:
             throw Failure(code: "unknown_method", message: "The app has no action \(request.m).")
@@ -226,6 +251,12 @@ final class AppActions {
     }
 
     #if DEBUG
+    private static func hostArgs(_ host: String) -> ControlArgs {
+        var control = ControlArgs()
+        control.host = host
+        return control
+    }
+
     /// The v1 arguments that name the local pane of `session` in its own
     /// project, for the debug verbs that act on a pane.
     private func paneArgs(session: String) throws -> ControlArgs {
