@@ -20,6 +20,9 @@ struct SidebarMenuRow: Equatable {
         case worktrees
         case copyPath
         case color
+        /// Switch the tab's Claude Code session to another model
+        /// (`ClaudeModelChoice`). Only while a pane of the tab runs Claude.
+        case claudeModel
         case divider
     }
 
@@ -98,6 +101,9 @@ enum SidebarMenu {
         }
         if let tab, tab.splitRoot.allPanes().count > 1 {
             rows.append(command(.separateAllPanes, [item]))
+        }
+        if let tab, appState.claudePane(in: tab) != nil {
+            rows.append(SidebarMenuRow(kind: .claudeModel, title: "Claude Model", items: [item]))
         }
         if tab != nil {
             rows.append(.divider)

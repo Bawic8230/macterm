@@ -1014,6 +1014,16 @@ struct SidebarContent: View {
                     projectStore.setColor(id: project.id, to: color)
                 }
             }
+        case .claudeModel:
+            if case let .tab(projectID, tabID)? = row.items.first,
+               let tab = appState.model.tabs(of: projectID).first(where: { $0.id == tabID })
+            {
+                Menu(row.title) {
+                    ForEach(ClaudeModelChoice.all) { model in
+                        Button(model.title) { appState.switchClaudeModel(model, in: tab) }
+                    }
+                }
+            }
         }
     }
 
@@ -1558,10 +1568,15 @@ private struct SidebarTabRow: View {
 
     private func beginRename() {
         guard isInteractive else { return }
+        // A Claude tab has the name of its session, so the field starts on
+        // that name, and a commit with no edit renames nothing.
+        let current = tab.customTitle == nil && appState.claudePane(in: tab) != nil
+            ? tab.sidebarTitle
+            : tab.customTitle
         presentation.beginRename(
             renameTarget,
-            text: tab.customTitle ?? "",
-            originalCustomTitle: tab.customTitle
+            text: current ?? "",
+            originalCustomTitle: current
         )
         appState.renamingTabID = nil
     }

@@ -3601,7 +3601,14 @@ final class AppState {
     /// The one write of a tab's custom title from the GUI (the sidebar row,
     /// the palette's Rename Tab, the ghostty keybind). nil gives back
     /// the automatic title.
+    /// A tab that runs Claude Code renames its session instead and keeps no
+    /// custom title (`renameClaudeSession`).
     func setTabTitle(_ tab: TerminalTab, title: String?) {
+        if renameClaudeSession(in: tab, to: title) {
+            if tab.customTitle != nil { writer.tabSet(tab.id, title: nil) }
+            persistState()
+            return
+        }
         writer.tabSet(tab.id, title: title)
         persistState()
     }
