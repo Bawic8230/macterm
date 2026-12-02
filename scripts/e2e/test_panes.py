@@ -234,7 +234,7 @@ def test_pane_key_at_unconnected_remote_pane_fails_at_once(app):
     try:
         pane = _unreachable_remote_pane(app, "deadremotecli")
         started = time.monotonic()
-        result = app.server_cli("pane", "key", "return", "--pane", pane["id"], check=False)
+        result = app.cli("pane", "key", "return", "--pane", pane["id"], check=False)
         assert result.returncode == 1, (result.returncode, result.stderr)
         assert f"The host {BAD_HOST} is not connected." in result.stderr, result.stderr
         assert time.monotonic() - started < 10
