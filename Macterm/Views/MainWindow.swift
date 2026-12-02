@@ -157,24 +157,34 @@ struct MainWindow: View {
             // rows actually start at the window's top edge.
             .ignoresSafeArea(chromeHidden ? .container : [], edges: .top)
         } detail: {
-            ZStack {
-                // The window's NSWindow.backgroundColor (set by WindowAppearance)
-                // fills the detail column at the configured opacity. No need
-                // to paint another tinted layer here — doing so stacks two
-                // translucent fills and the detail reads as darker than the
-                // strip around the sidebar.
-                if let project = activeProjectWithTabs {
-                    if showsTab(of: project) {
-                        TabContentView(project: project)
-                            .id(project.id)
+            HStack(spacing: 0) {
+                ZStack {
+                    // The window's NSWindow.backgroundColor (set by WindowAppearance)
+                    // fills the detail column at the configured opacity. No need
+                    // to paint another tinted layer here — doing so stacks two
+                    // translucent fills and the detail reads as darker than the
+                    // strip around the sidebar.
+                    if let project = activeProjectWithTabs {
+                        if showsTab(of: project) {
+                            TabContentView(project: project)
+                                .id(project.id)
+                        } else {
+                            EmptyProjectView(project: project)
+                                .id(project.id)
+                        }
                     } else {
-                        EmptyProjectView(project: project)
-                            .id(project.id)
+                        WelcomeView()
                     }
-                } else {
-                    WelcomeView()
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                // The image preview panel (`macterm preview`): beside the
+                // terminal, outside its split tree.
+                if windowState.previewPanelVisible, !windowState.previewItems.isEmpty {
+                    ImagePreviewPanel()
+                        .transition(.move(edge: .trailing).combined(with: .opacity))
                 }
             }
+            .animation(.smooth(duration: 0.2), value: windowState.previewPanelVisible)
             // Project memory: a floating glass panel over the terminal, on
             // the trailing side. It covers the panes; it never resizes them.
             .overlay(alignment: .trailing) {
@@ -908,10 +918,10 @@ struct WelcomeView: View {
 
     private var shortcuts: [(HotkeyAction, String)] {
         [
-            (.openProject, String(localized: "New project")),
-            (.newScratchTab, String(localized: "New scratch tab")),
-            (.toggleCommandPalette, String(localized: "Command palette")),
-            (.toggleSidebar, String(localized: "Toggle sidebar")),
+            (.openProject, String(localized: "New project") + "  新規プロジェクト"),
+            (.newScratchTab, String(localized: "New scratch tab") + "  新規スクラッチタブ"),
+            (.toggleCommandPalette, String(localized: "Command palette") + "  コマンドパレット"),
+            (.toggleSidebar, String(localized: "Toggle sidebar") + "  サイドバー切替"),
         ]
     }
 
@@ -934,7 +944,7 @@ struct WelcomeView: View {
                         Text(label)
                             .font(.system(size: 12))
                             .foregroundStyle(MactermTheme.fgMuted)
-                            .frame(width: 160, alignment: .leading)
+                            .frame(width: 280, alignment: .leading)
                         Text(shortcutLabel(for: action))
                             .font(.system(size: 11, design: .monospaced))
                             .foregroundStyle(MactermTheme.fgDim)
@@ -999,10 +1009,10 @@ struct EmptyProjectView: View {
 
     private var shortcuts: [(HotkeyAction, String)] {
         [
-            (.newTab, String(localized: "New tab")),
-            (.openProject, String(localized: "New project")),
-            (.toggleCommandPalette, String(localized: "Command palette")),
-            (.toggleSidebar, String(localized: "Toggle sidebar")),
+            (.newTab, String(localized: "New tab") + "  新規タブ"),
+            (.openProject, String(localized: "New project") + "  新規プロジェクト"),
+            (.toggleCommandPalette, String(localized: "Command palette") + "  コマンドパレット"),
+            (.toggleSidebar, String(localized: "Toggle sidebar") + "  サイドバー切替"),
         ]
     }
 
@@ -1028,7 +1038,7 @@ struct EmptyProjectView: View {
                         Text(label)
                             .font(.system(size: 12))
                             .foregroundStyle(MactermTheme.fgMuted)
-                            .frame(width: 160, alignment: .leading)
+                            .frame(width: 280, alignment: .leading)
                         Text(shortcutLabel(for: action))
                             .font(.system(size: 11, design: .monospaced))
                             .foregroundStyle(MactermTheme.fgDim)
