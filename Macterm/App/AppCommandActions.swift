@@ -394,6 +394,8 @@ extension AppCommand {
             return { ctx.appState.selectPreviousProject(projects: ctx.projectStore.projects) }
         case .toggleSidebar:
             return { ctx.appState.sidebarVisible.toggle() }
+        case .togglePreviewPanel:
+            return { ctx.appState.togglePreviewPanel() }
         case .toggleProjectMemory:
             // Only while Project Insights is on (Settings → Intelligence),
             // and never below macOS 26. With no action the command is not in

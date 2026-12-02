@@ -75,6 +75,7 @@ enum AppCommand: String, CaseIterable, Identifiable {
     case moveOutOfProject
     // Window
     case toggleSidebar
+    case togglePreviewPanel
     case toggleProjectMemory
     case toggleToolbar
     case newWindow
@@ -196,6 +197,7 @@ enum AppCommand: String, CaseIterable, Identifiable {
         case .moveProjectToProject: "Move Project into Project"
         case .moveOutOfProject: "Move Out of Project"
         case .toggleSidebar: "Toggle Sidebar"
+        case .togglePreviewPanel: "Toggle Preview Panel"
         case .toggleProjectMemory: "Toggle Project Insights"
         case .toggleToolbar: "Toggle Toolbar"
         case .newWindow: "New Window"
@@ -274,6 +276,7 @@ enum AppCommand: String, CaseIterable, Identifiable {
              .moveProjectToProject,
              .moveOutOfProject: .projects
         case .toggleSidebar,
+             .togglePreviewPanel,
              .toggleProjectMemory,
              .toggleToolbar,
              .newWindow,
@@ -329,6 +332,7 @@ enum AppCommand: String, CaseIterable, Identifiable {
         case .nextProject: .nextProject
         case .previousProject: .previousProject
         case .toggleSidebar: .toggleSidebar
+        case .togglePreviewPanel: .togglePreviewPanel
         case .toggleProjectMemory: .toggleProjectMemory
         case .toggleToolbar: .toggleToolbar
         case .newWindow: .newWindow

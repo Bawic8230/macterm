@@ -1,0 +1,79 @@
+#!/bin/zsh
+# macterm-preview <images…> | --close [--window <index|id>]
+#
+# Fork (Bawic8230/macterm): show images in the right-hand preview panel of a
+# Macterm window. The verb is `preview.open` / `preview.close` on the app's
+# control.sock, because the fork cannot build the Zig server and CLI with
+# Xcode 27 (zig#31658). The build copies this script next to the bundled
+# `macterm` (scripts/embed-server.sh), so every pane has it on its PATH.
+#
+# A relative path is made absolute against this folder: the folder of the
+# app means nothing to the caller. A path that is not an image is skipped.
+emulate -L zsh
+set -u
+
+usage() { print -u2 "usage: macterm-preview <image>… | --close [--window <index|id>]"; exit 2 }
+
+close=0 window="" paths=()
+while (( $# )); do
+  case $1 in
+    --close) close=1 ;;
+    --window) (( $# >= 2 )) || usage; window=$2; shift ;;
+    -h|--help) usage ;;
+    --) shift; paths+=("$@"); break ;;
+    -*) print -u2 "macterm-preview: unknown option $1"; usage ;;
+    *) paths+=("$1") ;;
+  esac
+  shift
+done
+(( close || ${#paths} )) || usage
+
+socket=${MACTERM_SOCKET:-}
+[[ -S $socket ]] || socket="$HOME/Library/Application Support/Macterm/control.sock"
+[[ -S $socket ]] || { print -u2 "macterm-preview: Macterm is not running (no control.sock)"; exit 1 }
+
+# Absolute paths, with ~ expanded (the :A modifier also resolves . and ..).
+abs=()
+for p in $paths; do abs+=("${~p:A}"); done
+
+command=preview.open
+(( close )) && command=preview.close
+
+reply=$(/usr/bin/python3 -I - "$socket" "$command" "$window" "${abs[@]}" <<'PY'
+import json, socket, sys, uuid
+path, command, window, *paths = sys.argv[1:]
+args = {}
+if command == "preview.open":
+    args["paths"] = paths
+if window:
+    args["window"] = window
+request = {"v": 1, "id": str(uuid.uuid4()), "command": command, "args": args}
+s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+s.settimeout(10)
+s.connect(path)
+s.sendall((json.dumps(request) + "\n").encode())
+# The server reads the request to the end of the stream before it answers.
+s.shutdown(socket.SHUT_WR)
+data = b""
+while not data.endswith(b"\n"):
+    chunk = s.recv(65536)
+    if not chunk:
+        break
+    data += chunk
+reply = json.loads(data)
+if not reply.get("ok"):
+    error = reply.get("error", {})
+    print("error: " + error.get("message", "unknown error"), file=sys.stderr)
+    if error.get("action"):
+        print("  " + error["action"], file=sys.stderr)
+    sys.exit(1)
+preview = (reply.get("data") or {}).get("preview")
+if preview:
+    n = len(preview["shown"])
+    print(f"previewing {n} image{'s' if n != 1 else ''}")
+    for skipped in preview["skipped"]:
+        print(f"skipped (not an image or missing): {skipped}", file=sys.stderr)
+PY
+) || exit $?
+[[ -n $reply ]] && print -r -- "$reply"
+exit 0

@@ -103,6 +103,14 @@ final class WindowState: Identifiable {
     /// commands, the CLI) that mean "the window the user is in".
     var sidebarVisible = true
 
+    /// The right-hand image preview panel (`macterm preview`). It is for each
+    /// window for the same reason as the sidebar: images shown in one window
+    /// must not open a panel in every other.
+    var previewPanelVisible = false
+    /// The images the panel shows, in order, and which one is selected.
+    var previewItems: [URL] = []
+    var previewSelection = 0
+
     /// Whether this window shows the Project Insights panel
     /// (`ProjectMemoryPanel`). Each window opens and closes it on its own.
     /// It is saved as `WindowSnapshot.projectMemoryPanelVisible`. Toggle

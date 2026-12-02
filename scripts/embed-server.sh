@@ -53,6 +53,12 @@ codesign --force --sign "${signing_identity}" --identifier "${PRODUCT_BUNDLE_IDE
   --timestamp=none "${destination}"
 echo "✓ embedded the server → ${destination} (signed as ${PRODUCT_BUNDLE_IDENTIFIER}: ${signing_identity})"
 
+# Fork (Bawic8230/macterm): `macterm-preview`, the client of the image preview
+# panel, next to the CLI so that every pane has it on its PATH. The app's
+# signature seals it as every file in Contents/Resources.
+cp -p "${srcroot}/scripts/macterm-preview" "${resources}/bin/macterm-preview"
+chmod +x "${resources}/bin/macterm-preview"
+
 # The server builds for an install on a host with no download, one gzip file
 # for each target, named for the build key: macOS universal from the signed
 # copy above, the Linux builds as setup.sh made them. The app's own signature

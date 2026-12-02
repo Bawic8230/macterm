@@ -26,6 +26,7 @@ enum MactermKeybind: String, AppEnum {
     case splitDown = "split_down"
     case splitAuto = "split_auto"
     case toggleSidebar = "toggle_sidebar"
+    case togglePreviewPanel = "toggle_preview_panel"
     case toggleProjectMemory = "toggle_project_memory"
     case toggleToolbar = "toggle_toolbar"
     case recentTab = "recent_tab"
@@ -105,6 +106,7 @@ enum MactermKeybind: String, AppEnum {
         .splitDown: "Split Down",
         .splitAuto: "Split Automatically",
         .toggleSidebar: "Toggle Sidebar",
+        .togglePreviewPanel: "Toggle Preview Panel",
         .toggleProjectMemory: "Toggle Project Insights",
         .toggleToolbar: "Toggle Toolbar",
         .recentTab: "Recent Tab",

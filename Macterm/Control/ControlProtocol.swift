@@ -188,6 +188,9 @@ struct ControlArgs: Codable, Equatable {
     var confirm: Bool?
     /// An ssh destination (`[user@]host`), for the debug-only `host.*` verbs.
     var host: String?
+    /// Absolute image paths for `preview.open` (fork). The client makes a
+    /// relative path absolute: the folder of the app means nothing to it.
+    var paths: [String]?
 
     init(
         project: String? = nil,
@@ -341,6 +344,8 @@ struct ControlData: Codable {
     var host: ControlHostState?
     /// A host's server (debug-only `host.server`).
     var hostServer: ControlHostServerState?
+    /// What the preview panel now shows (`preview.open`, fork).
+    var preview: ControlPreviewInfo?
 
     init(
         status: ControlStatusInfo? = nil,
@@ -669,6 +674,13 @@ struct ControlPaneDump: Codable, Equatable {
     /// UTF-8 byte length of `text` (handy for scripts before they slurp it).
     var bytes: Int
     var text: String
+}
+
+/// The images that `preview.open` put in the panel, and the paths that it
+/// skipped (fork).
+struct ControlPreviewInfo: Codable, Equatable {
+    var shown: [String]
+    var skipped: [String]
 }
 
 /// One rendered tutorial (`tutor.render`). The text is built app-side from

@@ -23,6 +23,10 @@ struct ControlCommandFreezeTests {
         "tutor.render",
         "widget.list", "widget.new", "widget.set", "widget.edit", "widget.done", "widget.remove",
         "palette.list",
+        // Fork (Bawic8230/macterm): the image preview panel. The fork cannot
+        // build the server with Xcode 27 (zig#31658), so this verb stays on
+        // control.sock and `macterm-preview` sends it.
+        "preview.open", "preview.close",
     ]
 
     @Test
