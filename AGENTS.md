@@ -223,3 +223,15 @@ Macterm-side settings go through `Preferences`. Settings that have the shape of 
 - **`macos-hidden = always` costs the menu bar**. Settings, Quit, About and Check for Updates have no route while it is on. Set the own preferences of Macterm before you switch it on.
 - **Desktop widgets are not in the widget gallery of the system**. See `Macterm/App/AGENTS.md`. They also do not take the monochrome look of the system while an app is in front.
 - **Macterm detects password prompts only where it can read the tty that prompts**. This means local panes, and remote panes whose host session reports its tty (`tty_mode`, protocol level 3). It does not see anything behind an `ssh` that you typed by hand. It does not see prompts in raw mode that draw their own `*` mask either.
+
+## This fork (Bawic8230/macterm)
+
+- `main` follows upstream with no change. The fork's changes are on `ja-labels`. Take upstream with `git fetch upstream` and a merge of `upstream/main` into `ja-labels`. When upstream changes the structure under a change, apply the change again on a branch from `upstream/main`, and then merge that branch into `ja-labels` with `-s ours` history.
+- **The fork does not build the server or the Zig CLI.** Zig cannot link with Xcode 26.4 or later (zig#31658), and this Mac has a later Xcode. Do not change `server/`: a change there makes a new build key, and setup then tries a Zig build. Setup takes the upstream prebuilt of the key.
+- The changes, each with its entry point:
+  - The image preview panel: `ImagePreviewPanel`, `AppState+Preview.swift`, ⌘⇧I (`togglePreviewPanel`). The client is `scripts/macterm-preview` (in the app at `Contents/Resources/bin/macterm-preview`). It sends `preview.open` and `preview.close` on `control.sock` (`ControlHandler.previewOpen`). These two verbs are the fork's exception in `ControlCommandFreezeTests`.
+  - Claude tabs: a tab that runs Claude Code shows the session name without the status glyph (`ClaudeSessionName`, `Pane.displayTitle`). A rename of such a tab types `/rename <name>` into the session (`AppState.setTabTitle`, `renameClaudeSession`). The tab menu has Claude Model (`SidebarMenuRow.Kind.claudeModel`, the list in `ClaudeModelChoice.all`).
+  - A plain Return ends macOS Dictation (`SystemDictation`, `GhosttyTerminalNSView.endsDictation`).
+  - The IME candidate window goes at the cursor row (`GhosttyTerminalNSView.firstRect`).
+  - Japanese labels next to the English ones in the tutorial and the empty screens (`Tutorial.displayWidth` aligns the columns).
+- The activity of a Claude tab is upstream's badge (`TerminalTab.programBadge`). The fork's own spinner and dot are gone.
