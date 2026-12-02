@@ -1166,6 +1166,7 @@ final class GhosttyTerminalNSView: NSView, ScrollbarSurface {
 
     override func becomeFirstResponder() -> Bool {
         let result = super.becomeFirstResponder()
+        SystemDictation.startObserving()
         if result {
             syncSurfaceFocus(true)
             if surface != nil { onFocus?() }
@@ -1344,6 +1345,21 @@ final class GhosttyTerminalNSView: NSView, ScrollbarSurface {
             }
             PasswordPromptMonitor.shared.viewDidType(self, input: typed)
         }
+
+        if Self.endsDictation(event, flags: flags) {
+            SystemDictation.stop(in: inputContext)
+        }
+    }
+
+    /// A plain Return (or keypad Enter) ends macOS Dictation when it is
+    /// running (`SystemDictation`). Marked text does not matter: the Return
+    /// that commits dictated text is the one that should stop it. A modified
+    /// Return (⇧↩ newline and others) and a key repeat leave dictation running.
+    static func endsDictation(_ event: NSEvent, flags: NSEvent.ModifierFlags) -> Bool {
+        let userModifiers: NSEvent.ModifierFlags = [.shift, .control, .option, .command]
+        return [36, 76].contains(event.keyCode) // Return, keypad Enter
+            && !event.isARepeat
+            && flags.isDisjoint(with: userModifiers)
     }
 
     override func doCommand(by selector: Selector) {}
@@ -2380,8 +2396,13 @@ extension GhosttyTerminalNSView: @preconcurrency NSTextInputClient {
         guard let surface else { return .zero }
         var x: Double = 0, y: Double = 0, w: Double = 0, h: Double = 0
         ghostty_surface_ime_point(surface, &x, &y, &w, &h)
+        // ghostty's y is the cursor cell's BOTTOM edge (top-left origin), so in
+        // AppKit coordinates the cell spans upward from `bounds.height - y`.
+        // Matches upstream Ghostty's SurfaceView.firstRect; `screenPt.y - h`
+        // reported the cell one row below the cursor, so an IME candidate
+        // window flipped above (no room below) covered the line being composed.
         let viewPt = NSPoint(x: x, y: bounds.height - y)
         let screenPt = window?.convertPoint(toScreen: convert(viewPt, to: nil)) ?? viewPt
-        return NSRect(x: screenPt.x, y: screenPt.y - h, width: w, height: h)
+        return NSRect(x: screenPt.x, y: screenPt.y, width: w, height: h)
     }
 }
