@@ -398,4 +398,14 @@ struct GhosttyTerminalNSViewTests {
 /// Counts the posts of a notification in a test.
 private final class PostCounter: @unchecked Sendable {
     var posted = 0
+
+    @Test
+    func ctrl_return_goes_to_the_terminal_not_to_the_context_menu() {
+        #expect(GhosttyTerminalNSView.sendsToTerminalBeforeAppKit(keyCode: 36, flags: .control))
+        #expect(GhosttyTerminalNSView.sendsToTerminalBeforeAppKit(keyCode: 76, flags: .control))
+        #expect(GhosttyTerminalNSView.sendsToTerminalBeforeAppKit(keyCode: 36, flags: [.control, .shift]))
+        #expect(!GhosttyTerminalNSView.sendsToTerminalBeforeAppKit(keyCode: 36, flags: [.control, .command]))
+        #expect(!GhosttyTerminalNSView.sendsToTerminalBeforeAppKit(keyCode: 36, flags: .option))
+        #expect(!GhosttyTerminalNSView.sendsToTerminalBeforeAppKit(keyCode: 0, flags: .control))
+    }
 }

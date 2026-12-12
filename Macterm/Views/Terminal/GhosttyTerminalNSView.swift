@@ -1383,6 +1383,17 @@ final class GhosttyTerminalNSView: NSView, ScrollbarSurface {
         _ = ghostty_surface_key(surface, ke)
     }
 
+    /// Whether a key equivalent goes to the terminal before AppKit sees it.
+    /// AppKit makes Ctrl+Return the key equivalent that opens the context
+    /// menu, so the terminal never got it. Claude Code sends its queued
+    /// messages with Ctrl+Return (`chat:sendNow`). Ghostty.app also sends
+    /// Ctrl+Return to the terminal. Return is key code 36, and the keypad's
+    /// Enter is 76. Pure + static for testing.
+    static func sendsToTerminalBeforeAppKit(keyCode: UInt16, flags: NSEvent.ModifierFlags) -> Bool {
+        guard keyCode == 36 || keyCode == 76 else { return false }
+        return flags.contains(.control) && !flags.contains(.command)
+    }
+
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
         if isAppShortcut(event) { return false }
         // Confirm this view owns keyboard focus BEFORE firing the interaction
@@ -1395,6 +1406,10 @@ final class GhosttyTerminalNSView: NSView, ScrollbarSurface {
         guard event.type == .keyDown, let surface else { return false }
         let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
         guard flags.contains(.command) || flags.contains(.control) || flags.contains(.option) else { return false }
+        if Self.sendsToTerminalBeforeAppKit(keyCode: event.keyCode, flags: flags) {
+            keyDown(with: event)
+            return true
+        }
         var ke = buildKeyEvent(from: event, action: event.isARepeat ? GHOSTTY_ACTION_REPEAT : GHOSTTY_ACTION_PRESS)
         func performIfBinding(_ ke: ghostty_input_key_s) -> Bool {
             guard ghostty_surface_key_is_binding(surface, ke, nil) else { return false }
