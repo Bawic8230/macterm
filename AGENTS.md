@@ -234,5 +234,8 @@ Macterm-side settings go through `Preferences`. Settings that have the shape of 
   - A plain Return ends macOS Dictation (`SystemDictation`, `GhosttyTerminalNSView.endsDictation`).
   - The IME candidate window goes at the cursor row (`GhosttyTerminalNSView.firstRect`).
   - Japanese labels next to the English ones in the tutorial and the empty screens (`Tutorial.displayWidth` aligns the columns).
+  - An idle agent keeps its title when the app opens again (`Pane.titleBeforeFirstReport`), and a tab name has no trailing `.exe` (`Pane.displayName(ofProcess:)`).
+  - Ctrl+Return goes to the terminal, not to the context menu of AppKit (`GhosttyTerminalNSView.sendsToTerminalBeforeAppKit`). Claude Code sends its queued messages with it.
+- **After each merge of upstream, run `scripts/check-fork.sh` before you install.** It fails when a change of the fork is gone, and then runs the fork's tests. When you add a change, add its entry point to `scripts/check-fork.sh` and to the list above, with a test.
 - The activity of a Claude tab is upstream's badge (`TerminalTab.programBadge`). The fork's own spinner and dot are gone.
 - `scripts/fork-watch.sh` runs daily from launchd (`scripts/launchd/com.satoshi.macterm-fork-watch.plist`, copied to `~/Library/LaunchAgents/`). It shows a macOS notification for each new security advisory of ghostty-org/ghostty and macterm/macterm, and on day 1 of the month the count of upstream commits that `ja-labels` lacks. Take upstream at least once a month, and at once for an advisory.
