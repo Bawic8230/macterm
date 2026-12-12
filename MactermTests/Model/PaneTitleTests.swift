@@ -259,6 +259,51 @@ struct PaneTitleTests {
         #expect(pane.programTitle == "top - load")
     }
 
+    @Test
+    func the_current_title_before_the_first_report_names_an_idle_agent() {
+        // The app opens again while Claude Code is idle: its title came
+        // before the report, and the report names an agent.
+        let pane = makeRemotePane()
+        pane.receiveReportedTitle("✳ Fix the tab names")
+        #expect(pane.programTitle == nil)
+        pane.applyForeground(claude)
+        #expect(pane.programTitle == "✳ Fix the tab names")
+    }
+
+    @Test
+    func the_current_title_before_the_first_report_goes_for_a_shell() {
+        let pane = makeRemotePane()
+        pane.receiveReportedTitle("dev@box: ~/work")
+        pane.applyForeground(zsh)
+        #expect(pane.programTitle == nil)
+        // It does not come back with a later agent.
+        pane.applyForeground(claude)
+        #expect(pane.programTitle == nil)
+    }
+
+    @Test
+    func the_current_title_before_the_first_report_goes_at_a_prompt_mark() {
+        let pane = makeRemotePane()
+        pane.receiveReportedTitle("dev@box: ~/work")
+        pane.receiveSessionMark(MactermProtocol.Mark(kind: .end))
+        pane.receiveSessionMark(MactermProtocol.Mark(kind: .output))
+        pane.applyForeground(claude)
+        #expect(pane.programTitle == nil)
+    }
+
+    @Test
+    func a_trailing_exe_is_not_shown() {
+        #expect(Pane.displayName(ofProcess: "claude.exe") == "claude")
+        #expect(Pane.displayName(ofProcess: "Claude.EXE") == "Claude")
+        #expect(Pane.displayName(ofProcess: ".exe") == ".exe")
+        #expect(Pane.displayName(ofProcess: "hx") == "hx")
+
+        let pane = makeRemotePane()
+        pane.applyForeground(SessionForeground(comm: "/x/bin/claude.exe", isIdle: false, isShell: false, command: "claude"))
+        #expect(pane.agentIcon == .claude)
+        #expect(pane.displayTitle == "claude")
+    }
+
     /// A Claude Code turn: running with a progress title, ended. The
     /// session says when it starts and ends.
     private func runTurn(_ pane: Pane, title: String = "◐ Terminal session icons") {

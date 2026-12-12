@@ -146,6 +146,16 @@ final class Pane: Identifiable {
     /// report, which comes in order with the output.
     private(set) var programTitle: String?
 
+    /// The title that the session sent before its first foreground report:
+    /// the current title that a new channel gets at `hello`. It waits for
+    /// that report. It shows only when the report names an AI coding agent
+    /// (`agentIcon`), because an agent titles its own session. For any other
+    /// program it can be a prompt's title from before the program started,
+    /// so it goes. Without this, an agent that is idle when the app opens
+    /// again shows its process name until it sets a title again.
+    @ObservationIgnored
+    private var titleBeforeFirstReport: String?
+
     /// The AI coding agent in this pane's foreground (claude, codex, …), for
     /// the sidebar's agent logo. Matched again only when the report changes
     /// (`applyForeground`).
@@ -392,6 +402,7 @@ final class Pane: Identifiable {
             // The shell owns the prompt again, so the program's title goes
             // now. Agents don't emit OSC 133; the shell around them does.
             programTitle = nil
+            titleBeforeFirstReport = nil
         case .output:
             isShellAtPrompt = false
         default:
@@ -430,9 +441,9 @@ final class Pane: Identifiable {
     /// - A title at a prompt that OSC 133;D announced is the shell's: dropped.
     /// - Any other title shows when a program holds the pty (an agent idle
     ///   between turns: Claude Code's `✳ task`), and is dropped when the
-    ///   shell does or when no report came. The current title that a new
-    ///   channel gets at `hello` comes before its first report, so it is
-    ///   dropped.
+    ///   shell does. The current title that a new channel gets at `hello`
+    ///   comes before its first report, so it waits for that report
+    ///   (`titleBeforeFirstReport`).
     ///
     /// It expires at the end of a run (`isSessionRunning`), at OSC
     /// 133;D (`receiveSessionMark`), and at a report of the shell or of
@@ -444,8 +455,13 @@ final class Pane: Identifiable {
         // (`2.1.202`) as the title at its prompt.
         guard !ProcessInspector.looksLikeVersionString(trimmed) else { return }
         if executionState != .running {
+            if foregroundSample == nil, !isShellAtPrompt {
+                titleBeforeFirstReport = trimmed
+                return
+            }
             guard !isShellAtPrompt, programHoldsForeground else { return }
         }
+        titleBeforeFirstReport = nil
         if trimmed != programTitle { programTitle = trimmed }
     }
 
@@ -522,6 +538,11 @@ final class Pane: Identifiable {
             }
         }
         if icon != agentIcon { agentIcon = icon }
+        // The title from before the first report: see `titleBeforeFirstReport`.
+        if let waiting = titleBeforeFirstReport {
+            titleBeforeFirstReport = nil
+            if icon != nil, programHoldsForeground, programTitle == nil { programTitle = waiting }
+        }
     }
 
     /// How the session's pty reads input, from its `tty_mode`. nil until the
@@ -615,6 +636,7 @@ final class Pane: Identifiable {
         // falls back to the surface's reading.
         foregroundSample = nil
         programTitle = nil
+        titleBeforeFirstReport = nil
         remoteForegroundCommand = nil
         foregroundReportIsShell = false
         lastAppliedForeground = nil
@@ -635,9 +657,17 @@ final class Pane: Identifiable {
         // names, and `displayTitle` falls back here. Before a remote pane's
         // first report (or when the host has no server) the host name is the
         // fallback: the local login shell never runs in a remote pane.
-        if let proc = foregroundProcessName, !proc.isEmpty { return proc }
+        if let proc = foregroundProcessName, !proc.isEmpty { return Self.displayName(ofProcess: proc) }
         if let remoteHost { return remoteHost }
         return Self.defaultShellName
+    }
+
+    /// A process name without a trailing `.exe`. Claude Code's npm package
+    /// runs `bin/claude.exe` on macOS too, so the tab says `claude`. A name
+    /// that is only `.exe` stays as it is. Pure + static for testing.
+    static func displayName(ofProcess name: String) -> String {
+        guard name.lowercased().hasSuffix(".exe"), name.count > 4 else { return name }
+        return String(name.dropLast(4))
     }
 
     /// What the tab/sidebar shows for this pane: a program-reported OSC title
