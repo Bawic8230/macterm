@@ -17,6 +17,11 @@ CHECKS=(
   "Macterm/App/AppState+Preview.swift|togglePreviewPanel"
   "Macterm/App/AppState+ClaudeModel.swift|ClaudeModelChoice"
   "Macterm/App/AppState+ClaudeSessionName.swift|renameClaudeSession"
+  "Macterm/Model/Pane.swift|var shownAgentIcon"
+  "Macterm/Model/AgentIcon.swift|AgentDeepSeek"
+  "Macterm/Assets.xcassets/AgentDeepSeek.imageset/shark.svg|<path"
+  "Macterm/Views/TabIcon.swift|tab.shownAgentIcon"
+  "Macterm/System/ProcessInspector.swift|func environmentValue"
   "scripts/macterm-preview|preview.open"
   "scripts/fork-watch.sh|advisor"
 )
@@ -39,4 +44,6 @@ echo "Fork changes: all ${#CHECKS[@]} present."
 exec mise exec -- ./scripts/test.sh \
   -only-testing:MactermTests/PaneTitleTests \
   -only-testing:MactermTests/GhosttyTerminalNSViewTests \
+  -only-testing:MactermTests/AgentIconTests \
+  -only-testing:MactermTests/ProcessInspectorTests \
   -only-testing:MactermTests/ControlCommandFreezeTests

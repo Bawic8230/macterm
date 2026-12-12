@@ -161,6 +161,45 @@ final class Pane: Identifiable {
     /// (`applyForeground`).
     private(set) var agentIcon: AgentIcon?
 
+    /// The logo that the sidebar draws: `agentIcon`, except a DeepSeek shark
+    /// for Claude Code that talks to DeepSeek. Such a session is the same
+    /// `claude` program with `ANTHROPIC_BASE_URL` set to DeepSeek's API, so
+    /// only its environment tells. Everything else that asks for Claude
+    /// Code (the session name, `/rename`, Claude Model) reads `agentIcon`.
+    var shownAgentIcon: AgentIcon? {
+        Self.shownAgentIcon(for: agentIcon, baseURL: claudeBaseURL)
+    }
+
+    /// `ANTHROPIC_BASE_URL` of the Claude Code process in front, read once
+    /// for each pid (`refreshClaudeBaseURL`). nil for a remote pane, and when
+    /// the variable is not set.
+    private(set) var claudeBaseURL: String?
+
+    @ObservationIgnored
+    private var claudeBaseURLPID: pid_t?
+
+    /// The logo for an agent and the API base URL of its process. Pure +
+    /// static for testing.
+    static func shownAgentIcon(for icon: AgentIcon?, baseURL: String?) -> AgentIcon? {
+        guard icon == .claude, let host = baseURL.flatMap({ URL(string: $0)?.host?.lowercased() }) else { return icon }
+        return host == "deepseek.com" || host.hasSuffix(".deepseek.com") ? .deepseek : icon
+    }
+
+    /// Reads `ANTHROPIC_BASE_URL` of the local Claude Code process in front,
+    /// when its pid changed. One sysctl for the pid at each report of a
+    /// Claude pane, and one more for a new pid.
+    private func refreshClaudeBaseURL() {
+        guard agentIcon == .claude, !isRemote, let pid = ProcessInspector.resolvedForegroundPID(forPane: self) else {
+            if agentIcon != .claude, claudeBaseURL != nil { claudeBaseURL = nil }
+            if agentIcon != .claude { claudeBaseURLPID = nil }
+            return
+        }
+        guard pid != claudeBaseURLPID else { return }
+        claudeBaseURLPID = pid
+        let url = ProcessInspector.environmentValue(pid: pid, name: "ANTHROPIC_BASE_URL")
+        if url != claudeBaseURL { claudeBaseURL = url }
+    }
+
     /// The session's attention flags (design/004 §6). `unseen`: a run ended
     /// and no client showed the pane since. `failed`: that run failed.
     /// `bell`: the bell rang. The session keeps them, also while the app is
@@ -528,6 +567,7 @@ final class Pane: Identifiable {
         }
         // The agent logo: `comm` first, then the invoked name from the
         // report's command line. Matched again only when the report changes.
+        defer { refreshClaudeBaseURL() }
         guard foreground != lastAppliedForeground else { return }
         lastAppliedForeground = foreground
         let icon = isIdleShell ? nil : AgentIcon.match(comm: name) {

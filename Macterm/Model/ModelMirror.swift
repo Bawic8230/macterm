@@ -105,6 +105,17 @@ final class TerminalTab: Identifiable {
         return nil
     }
 
+    /// The logo that the sidebar draws for this tab: as `agentIcon`, from
+    /// each pane's `shownAgentIcon` (a DeepSeek shark for Claude Code that
+    /// talks to DeepSeek).
+    var shownAgentIcon: AgentIcon? {
+        if let icon = focusedPane?.shownAgentIcon { return icon }
+        for pane in splitRoot.allPanes() {
+            if let icon = pane.shownAgentIcon { return icon }
+        }
+        return nil
+    }
+
     /// The badge of the tab icon: the most urgent badge of its panes
     /// (`Pane.programBadge`). Blocked wins over working, working over
     /// failed, and failed over done. When the focused pane has the badge of

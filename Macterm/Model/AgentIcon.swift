@@ -15,6 +15,9 @@ enum AgentIcon: String, CaseIterable {
     case pi = "AgentPi"
     case antigravity = "AgentAntigravity"
     case omp = "AgentOmp"
+    /// Claude Code that talks to DeepSeek (`Pane.shownAgentIcon`), or a CLI
+    /// named `deepseek`. A shark that the fork drew, not a vendor logo.
+    case deepseek = "AgentDeepSeek"
 
     /// Agent CLI names, matched against a process's kernel `comm` (the
     /// executable's basename, truncated to 15 chars) and its invoked name
@@ -35,6 +38,7 @@ enum AgentIcon: String, CaseIterable {
         "pi": .pi,
         "agy": .antigravity,
         "omp": .omp,
+        "deepseek": .deepseek,
     ]
 
     /// The agent running as `processName`, or nil for anything else

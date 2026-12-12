@@ -40,7 +40,7 @@ struct TabGlyph: View {
             badge: tab.programBadge,
             symbol: symbol,
             index: index,
-            agent: tab.agentIcon,
+            agent: tab.shownAgentIcon,
             tint: tint
         )
     }
@@ -195,6 +195,7 @@ extension AgentIcon {
         case .copilot: Color(red: 0x89 / 255, green: 0x57 / 255, blue: 0xE5 / 255) // GitHub purple
         case .antigravity: Color(red: 0x31 / 255, green: 0x86 / 255, blue: 0xFF / 255) // Google Antigravity blue
         case .omp: Color(red: 0x93 / 255, green: 0x62 / 255, blue: 0xF4 / 255) // omp violet
+        case .deepseek: Color(red: 0x4D / 255, green: 0x6B / 255, blue: 0xFE / 255) // DeepSeek blue
         case .opencode,
              .cursor,
              .grok,

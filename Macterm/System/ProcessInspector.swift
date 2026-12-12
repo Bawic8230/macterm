@@ -497,6 +497,21 @@ enum ProcessInspector {
         procArgs(pid: pid)?.execPath
     }
 
+    /// The value of the environment variable `name` that `pid` started with
+    /// (the `NAME=value` fields after argv in KERN_PROCARGS2), or nil.
+    static func environmentValue(pid: pid_t, name: String) -> String? {
+        let prefix = name + "="
+        guard let field = procArgs(pid: pid)?.env.first(where: { $0.hasPrefix(prefix) }) else { return nil }
+        return String(field.dropFirst(prefix.count))
+    }
+
+    /// The parsed KERN_PROCARGS2 of a process.
+    private struct ProcArgs {
+        let execPath: String
+        let argv: [String]
+        let env: [String]
+    }
+
     /// Structured KERN_PROCARGS2 parse.
     ///
     /// Layout: `[int32 argc][exec_path\0][\0 padding][argv0\0 argv1\0 …][env…]`.
@@ -507,7 +522,7 @@ enum ProcessInspector {
     /// decode losslessly with `String(decoding:as:)` (a non-UTF-8 argument
     /// yields replacement chars but keeps the field count correct — never
     /// dropped, which would also shift the window).
-    private static func procArgs(pid: pid_t) -> (execPath: String, argv: [String])? {
+    private static func procArgs(pid: pid_t) -> ProcArgs? {
         var mib: [Int32] = [CTL_KERN, KERN_PROCARGS2, pid]
         var size = 0
         guard sysctl(&mib, 3, nil, &size, nil, 0) == 0, size > MemoryLayout<Int32>.size else {
@@ -554,7 +569,17 @@ enum ProcessInspector {
             i += 1 // consume the field terminator (past `end` is harmless)
         }
         guard argv.count == Int(argc) else { return nil }
-        return (execPath, argv)
+        // The environment: NUL-terminated `NAME=value` fields up to an empty one.
+        var env: [String] = []
+        while i < end, buffer[i] != 0 {
+            let fieldStart = i
+            while i < end, buffer[i] != 0 {
+                i += 1
+            }
+            env.append(String(decoding: buffer[fieldStart ..< i], as: UTF8.self))
+            i += 1
+        }
+        return ProcArgs(execPath: execPath, argv: argv, env: env)
     }
 
     /// Whether `argv0` names a shell (so a foreground process matching it is an

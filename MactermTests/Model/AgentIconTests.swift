@@ -93,4 +93,16 @@ struct AgentIconTests {
         // entry would be a silent no-op. Keep them in lockstep.
         #expect(Set(AgentIcon.processNames.values) == Set(AgentIcon.allCases))
     }
+
+    @Test
+    func claude_code_that_talks_to_deepseek_shows_the_shark() {
+        let url = "https://api.deepseek.com/anthropic"
+        #expect(Pane.shownAgentIcon(for: .claude, baseURL: url) == .deepseek)
+        #expect(Pane.shownAgentIcon(for: .claude, baseURL: "https://deepseek.com/x") == .deepseek)
+        #expect(Pane.shownAgentIcon(for: .claude, baseURL: nil) == .claude)
+        #expect(Pane.shownAgentIcon(for: .claude, baseURL: "https://api.anthropic.com") == .claude)
+        #expect(Pane.shownAgentIcon(for: .claude, baseURL: "https://notdeepseek.com") == .claude)
+        #expect(Pane.shownAgentIcon(for: .codex, baseURL: url) == .codex)
+        #expect(Pane.shownAgentIcon(for: nil, baseURL: url) == nil)
+    }
 }

@@ -249,4 +249,15 @@ struct ProcessInspectorTests {
         #expect(!ProcessInspector.executableIsDeleted(pid: process.processIdentifier))
         #expect(!ProcessInspector.executableIsDeleted(pid: getpid()))
     }
+
+    @Test
+    func reads_an_environment_variable_of_a_process() {
+        let pid = ProcessInfo.processInfo.processIdentifier
+        let home = ProcessInfo.processInfo.environment["HOME"]
+        #expect(home != nil)
+        #expect(ProcessInspector.environmentValue(pid: pid, name: "HOME") == home)
+        #expect(ProcessInspector.environmentValue(pid: pid, name: "MACTERM_NO_SUCH_VARIABLE") == nil)
+        // argv still parses with the environment after it.
+        #expect(ProcessInspector.argv(pid: pid)?.isEmpty == false)
+    }
 }
