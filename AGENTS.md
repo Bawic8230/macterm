@@ -235,3 +235,4 @@ Macterm-side settings go through `Preferences`. Settings that have the shape of 
   - The IME candidate window goes at the cursor row (`GhosttyTerminalNSView.firstRect`).
   - Japanese labels next to the English ones in the tutorial and the empty screens (`Tutorial.displayWidth` aligns the columns).
 - The activity of a Claude tab is upstream's badge (`TerminalTab.programBadge`). The fork's own spinner and dot are gone.
+- `scripts/fork-watch.sh` runs daily from launchd (`scripts/launchd/com.satoshi.macterm-fork-watch.plist`, copied to `~/Library/LaunchAgents/`). It shows a macOS notification for each new security advisory of ghostty-org/ghostty and macterm/macterm, and on day 1 of the month the count of upstream commits that `ja-labels` lacks. Take upstream at least once a month, and at once for an advisory.
