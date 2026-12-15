@@ -22,6 +22,8 @@ CHECKS=(
   "Macterm/Assets.xcassets/AgentDeepSeek.imageset/shark.svg|<path"
   "Macterm/Views/TabIcon.swift|tab.shownAgentIcon"
   "Macterm/System/ProcessInspector.swift|func environmentValue"
+  "Macterm/Views/ClaudeRevive.swift|struct ClaudeReviveToolbarButton"
+  "Macterm/Views/MainWindow.swift|ClaudeReviveToolbarButton()"
   "scripts/macterm-preview|preview.open"
   "scripts/fork-watch.sh|advisor"
 )
@@ -45,5 +47,6 @@ exec mise exec -- ./scripts/test.sh \
   -only-testing:MactermTests/PaneTitleTests \
   -only-testing:MactermTests/GhosttyTerminalNSViewTests \
   -only-testing:MactermTests/AgentIconTests \
+  -only-testing:MactermTests/ClaudeReviveTests \
   -only-testing:MactermTests/ProcessInspectorTests \
   -only-testing:MactermTests/ControlCommandFreezeTests

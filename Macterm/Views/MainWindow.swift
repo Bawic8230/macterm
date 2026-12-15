@@ -231,6 +231,9 @@ struct MainWindow: View {
                         .help(String(localized: "Show or hide the Project Insights panel"))
                     }
                 }
+                ToolbarItem(placement: .primaryAction) {
+                    ClaudeReviveToolbarButton()
+                }
                 // Structural branch, not a placement ternary: each side is its
                 // own toolbar item identity, so flipping the preference tears
                 // down and re-places the control instead of relying on AppKit
